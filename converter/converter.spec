@@ -4,7 +4,7 @@ import glob, importlib.metadata as md, os, platform, sys
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 H = SPECPATH; R = os.path.dirname(H); win, mac = sys.platform == "win32", sys.platform == "darwin"; plat = "windows-x64" if win else ("macos-" if mac else "linux-") + ("arm64" if platform.machine() in ("arm64", "aarch64") else "x64")
 sys.path.insert(0, R + "/tools"); import native, extract; extract.reader()      # with its stand-in for a library that is left out
-lib = f"{H}/build/native{native.END}"; os.makedirs(H + "/build", exist_ok=True); native.compile(lib, *(["-static"] if win else ["-mmacosx-version-min=11.0"] if mac else []))      # static: no compiler files needed on the other computer
+lib = f"{H}/build/native{native.END}"; os.makedirs(H + "/build", exist_ok=True); native.compile(lib, *(["-mmacosx-version-min=11.0"] if mac else []))
 ff = f"{H}/bin/{plat}/ffmpeg" + (".exe" if win else "")
 if not os.path.exists(ff): raise SystemExit(f"{ff} is missing (a static build with libmp3lame)")
 tools = "extract ilstrings unity ilw export_data native pack_psp pack_dive pack_sound squeeze mp3_squeeze".split(); datas = [(f"{R}/tools/{t}.py", "tools") for t in tools] + [(R + "/tools/vorbis_setup.bin", "tools"), (R + "/runtime/sound.h", "runtime"), (H + "/LICENSES.txt", "."), *((f, "payload") for f in glob.glob(H + "/payload/*"))]

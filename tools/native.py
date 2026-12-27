@@ -5,7 +5,8 @@ H = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); END = {"darwin"
 def compile(to, *more):
     cc = next((c for c in (("g++",) if sys.platform == "win32" else ("clang++", "g++")) if shutil.which(c)), None)
     if not cc: raise RuntimeError("a C++ compiler is needed to run this from source (on a Mac: xcode-select --install)")
-    t = f"{to}.{os.getpid()}"; subprocess.run([cc, "-std=c++17", "-O3", "-ffast-math", "-fno-finite-math-only", "-shared", *([] if sys.platform == "win32" else ["-fPIC", "-pthread"]), *more, "-o", t, *(f"{H}/{f}.cpp" for f in PARTS), "-lz"], check=True); os.replace(t, to)
+    # static: Python on Windows does not find the compiler's own .dll files
+    t = f"{to}.{os.getpid()}"; subprocess.run([cc, "-std=c++17", "-O3", "-ffast-math", "-fno-finite-math-only", "-shared", *(["-static"] if sys.platform == "win32" else ["-fPIC", "-pthread"]), *more, "-o", t, *(f"{H}/{f}.cpp" for f in PARTS), "-lz"], check=True); os.replace(t, to)
 def library():
     ready = f"{H}/bin/native{END}"
     if os.path.exists(ready): return ctypes.CDLL(ready)
