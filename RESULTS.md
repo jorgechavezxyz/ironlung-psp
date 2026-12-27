@@ -212,7 +212,8 @@ An empty file `soft` beside `EBOOT.PBP` keeps the chip out of it. `log.txt` says
 **Two faults in the library that reads the scripts** (TypeTreeGeneratorAPI 0.0.10), put right in `layouts()`: the empty bytes after `m_Enabled`, and lists of texts taken for one text. Every object is now read to its last byte or refused.
 **Left out on purpose:** FMOD, which UnityPy brings for sounds and which may not be passed on. The sounds are put together without it.
 **Checked:** 60 of 60 checks on the new data; the packaged Mac app without this Mac's tools: 21 of 21 (damaged and wrong folders, accents in names, full and locked cards, saves kept, stopping); its window 5 of 5; its result in PPSSPP: self-test, dive, terminal.
-**Not checked:** a whole conversion on Windows or an Intel Mac (GitHub builds both and runs their self-test, without the game), copies of another version than the one here, the result on a real PSP.
+**The Intel version** converted the game on this Mac (through Rosetta, 46 seconds): the same 47 sounds, room and screens apart from rounding, songs by another encoder; its result passes the self-test in PPSSPP.
+**Not checked:** a whole conversion on Windows (GitHub builds it and runs its self-test, without the game), copies of another version than the one here, the result on a real PSP.
 
 ## Audit before release 1.0 (2026-12-27)
 The converter, its tools, the PSP program and the shared code were read again from start to end. Found and fixed:

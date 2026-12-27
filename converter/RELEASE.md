@@ -15,7 +15,7 @@ Saves on the card are kept when you convert again. Please do not pass on the fol
 
 **What has been tested**
 - The port has been played on a real PSP-3000. This newer build has passed its checks in the PPSSPP emulator, but has not run on a real PSP yet.
-- The Apple chip version has been tested with the real game. The Windows and Intel Mac versions pass a self-test without the game; nobody has made a whole conversion with them yet. If something goes wrong, please open an issue with the text from the window.
+- Both Mac versions have converted the real game (the Intel one on a Mac with an Apple chip), and what they made runs in the emulator. The Windows version passes a self-test without the game; nobody has made a whole conversion with it yet. If something goes wrong, please open an issue with the text from the window.
 - The port knows the version of the game made with Unity 2021.1 (2.3). For any other it stops with a message.
 
 An unofficial fan project, not affiliated with or endorsed by the makers of Iron Lung, Unity or Sony.
