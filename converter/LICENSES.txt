@@ -1,0 +1,23 @@
+Iron Lung PSP Converter
+=======================
+
+An unofficial fan project, not affiliated with or endorsed by the makers of Iron Lung, Unity or Sony.
+It contains no part of the game. Everything it makes comes from your own copy, on your own computer, and that
+copy is only read. Please buy the game to use it, and do not pass on what the converter makes: that is the game.
+
+What is inside
+--------------
+- ffmpeg (a separate program, unchanged): a GPL-3.0 build with LAME (LGPL). Source: https://ffmpeg.org
+  (Mac build: https://ffmpeg.martin-riedl.de, Windows build: https://github.com/BtbN/FFmpeg-Builds).
+- UnityPy, TypeTreeGeneratorAPI, texture2ddecoder, etcpak, astc-encoder-py, tpk-ar, attrs, brotli: MIT.
+  fsspec, lz4 (python-lz4), NumPy: BSD-3-Clause. archspec: Apache-2.0 or MIT. Pillow: MIT-CMU.
+  typing_extensions and Python itself: PSF. Their full texts are in the folder "licenses".
+- PyInstaller's start program: GPL-2.0 with an exception that allows any use of the packed app.
+- tools/vorbis_setup.bin: the two standard tables of the Vorbis sound encoder (libvorbis, BSD-3-Clause,
+  (c) Xiph.Org Foundation), which every decoder of such sound needs. zlib: zlib licence.
+
+Inside the PSP program (payload/DATA.PSP)
+-----------------------------------------
+- mpg123 (LGPL-2.1): its source is at https://mpg123.de. The PSP program's source and build script are part of
+  this project, so it can be linked again with another version of mpg123.
+- zlib: zlib licence. PSPSDK and newlib: BSD-style licences.

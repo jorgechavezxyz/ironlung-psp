@@ -1,0 +1,9 @@
+70 - 128 128
+shot title
+3 X 128 128
+60 - 128 128
+shot after
+3 X 128 128
+60 X 128 128
+30 - 128 128
+shot further

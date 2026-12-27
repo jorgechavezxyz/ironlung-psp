@@ -1,0 +1,26 @@
+// 1 of 32768 may differ where a decoder started again: it rounds by where it stands in its own buffer
+// The songs by way of the PSP's mp3 chip (runtime/chip.h), with another decoder in its place: do they sound as before, to the last sample, whatever happens?
+#include "../runtime/sound.h"
+#include "../runtime/chip.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <mpg123.h>
+#include <string>
+#include <vector>
+static mpg123_handle* H[SONGS]; static int breakAt = 0, frames_ = 0, starts = 0, refuse = 0, garble = 0;      // breakAt: this frame fails. refuse: so many songs at most. garble: the sound comes out wrong
+static bool start(int i) { int busy = 0; for (int k = 0; k < SONGS; k++) busy += k != i && H[k]; if (refuse && busy >= refuse) return false; starts++; if (H[i]) mpg123_delete(H[i]); H[i] = mpg123_new(nullptr, nullptr); mpg123_param(H[i], MPG123_REMOVE_FLAGS, MPG123_GAPLESS, 0); mpg123_param(H[i], MPG123_ADD_FLAGS, MPG123_QUIET | MPG123_NO_READAHEAD | MPG123_FORCE_STEREO | MPG123_IGNORE_INFOFRAME, 0); mpg123_format_none(H[i]); mpg123_format(H[i], 44100, MPG123_STEREO, MPG123_ENC_SIGNED_16); return mpg123_open_feed(H[i]) == MPG123_OK; }
+static int frame(int i, uint8_t* in, int n, int16_t* out) { if (!H[i]) { printf("FAILED decoding without a start\n"); exit(1); } if (++frames_ == breakAt) return -1; size_t got = 0; int e = mpg123_decode(H[i], in, n, (uint8_t*)out, 4608, &got); if (e == MPG123_NEW_FORMAT) e = mpg123_decode(H[i], nullptr, 0, (uint8_t*)out, 4608, &got); if (got != 4608) { memset((uint8_t*)out + got, 0, 4608 - got); } if (garble) for (int k = 0; k < 2304; k++) out[k] = garble == 1 ? out[k] / 2 : garble == 2 ? rand() : 0; return 0; }
+static void stop(int i) { if (H[i]) mpg123_delete(H[i]); H[i] = nullptr; }
+static const Codec C = {start, frame, stop}; static int16_t rings[SONGS][RING * 2]; static uint8_t memory[SONGS * CHIP_MEMORY]; static unsigned sleeps = 0;
+static std::vector<int16_t> play(int slot, int song, bool loop, size_t n, bool sleepy, bool crowd = false) {      // the first n samples, taken as the mixer does
+  auto& s = songs[slot]; s.source = 1; s.song = song; s.loop = loop; s.ring = rings[slot]; s.want = s.want + 1; std::vector<int16_t> o; if (crowd) for (int i = 1; i < 4; i++) { auto& q = songs[i]; q.source = 1; q.song = (song + i) % 7; q.loop = true; q.want = q.want + 1; } for (long k = 0; k < 4000000 && o.size() / 2 < n; k++) { if (sleepy && rand() % 400 == 0) { sleeps++; songWoke(); for (int i = 0; i < SONGS; i++) if (H[i]) { mpg123_delete(H[i]); H[i] = nullptr; } } songWork(); if (crowd) for (int i = 1; i < 4; i++) songs[i].got = songs[i].put; if (s.want != s.served) continue; uint32_t have = s.put - s.got; if (rand() % 3) have = have > 512 ? 512 : have; for (uint32_t j = 0; j < have; j++) { o.push_back(s.ring[(s.got + j & RING - 1) * 2]); o.push_back(s.ring[(s.got + j & RING - 1) * 2 + 1]); } s.got = s.got + have; if (s.done && !have) break; }
+  for (int i = 0; i < SONGS; i++) if (crowd || i == slot) { songs[i].source = -1; songs[i].want = songs[i].want + 1; } for (int k = 0; k < 20; k++) songWork(); if (o.size() / 2 > n) o.resize(n * 2); return o; }
+int main(int argc, char** a) {
+  const int song = atoi(a[2]); int bad = 0; songOpen(a[1]); for (int i = 0; i < SONGS; i++) songs[i].source = -1, songs[i].ring = rings[i]; const size_t N = song == 0 || song == 6 ? 23000000 : 9000000; auto want = play(0, song, true, N, false), once = play(0, song, false, 1 << 28, false);
+  auto fresh = [&] { songChip(&C, memory); frames_ = breakAt = refuse = garble = 0; chipFrames = 0; }; auto check = [&](const char* what, const std::vector<int16_t>& got, const std::vector<int16_t>& ref, int state, bool chipUsed, int allow = 0) { size_t d = 0, at = 0; int most = 0; for (size_t i = 0; i < std::min(got.size(), ref.size()); i++) if (abs(got[i] - ref[i]) > allow) { if (!d++) at = i / 2; most = std::max(most, abs(got[i] - ref[i])); } bool ok = !d && got.size() == ref.size() && chipState == state && (chipFrames > 0) == chipUsed; bad += !ok; printf("%s song %d, %-34s %zu of %zu samples, %zu differ by up to %d (first at %zu), chip state %d, %u pieces, %u failures\n", ok ? "ok    " : "FAILED", song, what, got.size() / 2, ref.size() / 2, d, most, at, chipState, chipFrames, songFails); };
+  fresh(); check("round and round", play(0, song, true, N, false), want, CHIP_ON, true, 1); check("once", play(0, song, false, 1 << 28, false), once, CHIP_ON, true); check("sleeping often", play(1, song, false, 1 << 28, true), once, CHIP_ON, true, 1);
+  fresh(); check("sleeping while compared", play(2, song, false, 1 << 28, true), once, CHIP_ON, true, 1); fresh(); breakAt = 900 + rand() % 900; check("the chip fails on the way", play(0, song, false, 1 << 28, false), once, CHIP_FAILED, true, 1); fresh(); breakAt = 20; check("it fails at once", play(0, song, false, 1 << 28, false), once, CHIP_FAILED, false);
+  fresh(); refuse = 2; check("four songs, the chip takes two", play(0, song, false, 2000000, false, true), std::vector<int16_t>(once.begin(), once.begin() + 4000000), CHIP_ON, true, 1);
+  for (int g = 1; g < 4; g++) { fresh(); garble = g; check("the chip gives another sound", play(0, song, false, 1 << 28, false), once, CHIP_FAILED, false); } printf("%u times asleep, %d starts\n", sleeps, starts); return bad > 0;
+}

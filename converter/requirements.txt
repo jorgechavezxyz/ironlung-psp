@@ -1,0 +1,4 @@
+unitypy>=1.25.4
+typetreegeneratorapi>=0.0.10
+numpy
+pillow

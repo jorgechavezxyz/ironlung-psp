@@ -1,0 +1,26 @@
+// rules <data/psp> <recording of the whole dive>: checks the rules of the dive by themselves
+#include "../runtime/record.h"
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+static std::vector<char> file(const std::string& p) { std::vector<char> b; FILE* f = fopen(p.c_str(), "rb"); if (!f) return b; char t[65536]; size_t n; while ((n = fread(t, 1, sizeof t, f))) b.insert(b.end(), t, t + n); fclose(f); return b; }
+static int bad = 0; static void check(bool ok, const char* s) { printf("%s %s\n", ok ? "ok    " : "FAILED", s); bad += !ok; }
+int main(int argc, char** a) {
+  if (argc < 3) return 2; std::string D = a[1]; auto dv = file(D + "/dive.bin"), rm = file(D + "/room.bin"), ph = file(D + "/photo.bin"), rec = file(a[2]); if (dv.empty() || rm.empty() || ph.empty() || rec.size() < 8) { puts("FAILED: files missing"); return 2; } auto& f = *(DiveFile*)dv.data(); auto& R = *(RoomFile*)rm.data(); auto& P = *(PhotoFile*)ph.data(); static Dive g, h; g.begin(f, R, P); auto Z = f.at<Zone3>(f.zone); char b[160];
+  check(f.ok(dv.size()) && R.ok(rm.size()) && P.ok(ph.size()), "the files are whole");
+  int unsafe = 0, n = 0; for (int i = 0; i < f.nZone; i++) if (Z[i].kind == CHECKPOINT || Z[i].kind == TELEPORT) { bool t = Z[i].kind == TELEPORT; n++; unsafe += g.touches(t ? Z[i].arg[0] : Z[i].mid[0], g.y, t ? Z[i].arg[1] : Z[i].mid[2], 1); } snprintf(b, 160, "%d checkpoints and arrivals, %d of them too close to a wall", n, unsafe); check(n == 14 && !unsafe, b);
+  // the distance sensors against small steps through the same world; a difference counts only if a sensor a centimetre beside it sees it neither
+  uint32_t s = 7; auto rnd = [&] { s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.f; }; int wrong = 0, graze = 0; for (n = 0; n < 3000;) { float x = rnd() * 900 + 50, z = rnd() * 900 + 50; if (g.touches(x, g.y, z, .6f)) continue; n++; for (int k = 0; k < 4; k++) { float dx = k == 1 ? 1 : k == 3 ? -1 : 0, dz = k == 0 ? 1 : k == 2 ? -1 : 0, r = g.ray(x, g.y, z, dx, 0, dz, 15), t = 0; while (t < 15 && !g.touches(x + dx * t, g.y, z + dz * t, .012f)) t += .02f; if (t > 15) t = 15; if (fabsf(r - t) <= .15f) continue; bool near_ = false; for (int q = 0; q < 24; q++) { float o = .013f * (1 + q / 8), e = q * .7854f, r2 = g.ray(x + dz * cosf(e) * o, g.y + sinf(e) * o, z + dx * cosf(e) * o, dx, 0, dz, 15); near_ |= fabsf(r2 - t) < .5f; } (near_ ? graze : wrong)++; } } snprintf(b, 160, "%d sensor readings agree with small steps (%d graze an edge, %d wrong)", n * 4, graze, wrong); check(!wrong && graze < n * 4 / 200, b);
+  // the photo is drawn for the place where the submarine will have drifted to; saves survive; a new game starts the same. Tried all along the recorded dive
+  Replay r{(RecFile*)rec.data()}; Pad k; int drifts = 0, off = 0, saves = 0, lost = 0; float x, z, yaw; while (r.next(k)) { g.tick(k); if (g.tickNo % 97 == 0 && (g.vx != 0 || g.vz != 0 || g.turn != 0) && drifts < 400) { memcpy((void*)&h, &g, sizeof g); h.drift(156, x, z, yaw); for (int i = 0; i < 156; i++) h.tick({0, 128, 128}); drifts++; off += !(h.x == x && h.z == z && h.yaw == yaw) && !(h.zones != g.zones); }
+    if (g.events & E_SAVE) { Saved v = g.save(); saves++; h.begin(f, R, P); h.load(v); Saved w = v; ((char*)&w)[9] ^= 4; bool ok = v.sum == Dive::sum(v) && w.sum != Dive::sum(w) && h.x == g.lastX && h.z == g.lastZ && h.yaw == g.yaw && h.places == g.places && h.oxygen == g.oxygen && !h.pause; for (int i = 0; i < 300; i++) h.tick({0, 128, 128}); lost += !ok || h.dead || h.places != g.places; } }
+  snprintf(b, 160, "%d times the place 2.6 seconds ahead was known exactly (%d wrong)", drifts, off); check(drifts > 100 && !off, b); snprintf(b, 160, "%d saves load again, damaged ones are noticed (%d wrong)", saves, lost); check(saves == 12 && !lost, b);
+  {      // standing in the fire: it hurts again and again, then the dive ends and the title comes back
+    h.begin(f, R, P); Pad n{0, 128, 128}; while (h.pause) { Pad s{(uint16_t)(h.tickNo % 40 < 3 ? K_START : 0), 128, 128}; h.tick(s); } auto S = f.at<Story>(f.story); int near_ = 0; for (int i = 1; i < 10; i++) if (hypotf(S->fire[i][0] - h.me.x, S->fire[i][2] - h.me.z) < hypotf(S->fire[near_][0] - h.me.x, S->fire[near_][2] - h.me.z)) near_ = i;
+    h.fire[near_] = 1; int hurts = 0; bool out = false; float low = h.health; uint32_t t0 = h.tickNo, dead = 0; for (int i = 0; i < 60 * 90 && !out; i++) { if (!h.dead) { h.me.x = S->fire[near_][0]; h.me.z = S->fire[near_][2]; } h.tick(n); hurts += !!(h.events & E_HURT); if (h.health < low) low = h.health; if (h.dead && !dead) dead = h.tickNo - t0; out = h.events & E_LEAVE; }
+    char q[160]; snprintf(q, 160, "standing in the fire: hurt %d times, dead after %.1f s, then back to the title: %s", hurts, dead / 60.f, out ? "yes" : "no"); check(hurts > 1 && dead && out, q); }
+  int on = 0; for (int i = 0; i < f.nZone; i++) on += g.zones >> i & 1; snprintf(b, 160, "the whole dive: %d places, %d of %d triggers, last place noticed: %s, ending on page %d", __builtin_popcount(g.places), on, f.nZone, g.finale ? "yes" : "no", g.credit); check(__builtin_popcount(g.places) == 9 && on == f.nZone && g.finale && g.over && g.credit >= 5 && !g.dead, b);      // the tenth place is reached, and that begins the ending (NodeManagerScript.CheckForFinal)
+  return bad ? 1 : 0;
+}

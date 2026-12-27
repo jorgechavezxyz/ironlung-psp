@@ -1,0 +1,11 @@
+build/
+data/
+__pycache__/
+.DS_Store
+*.ilw
+*.png
+converter/build/
+converter/dist/
+converter/bin/
+converter/.venv-build/
+!converter/icon/icon.png
