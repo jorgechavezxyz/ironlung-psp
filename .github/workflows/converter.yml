@@ -2,7 +2,7 @@
 # No game files are here or needed: the real conversion is tested on a computer that has the game.
 name: converter
 on: {push: {branches: [main], tags: ["v*"]}, workflow_dispatch: {}}
-permissions: {contents: write}
+permissions: {contents: read}
 jobs:
   build:
     strategy: {fail-fast: false, matrix: {include: [{os: windows-latest, plat: windows-x64}, {os: macos-latest, plat: macos-arm64}, {os: macos-15-intel, plat: macos-x64}]}}
@@ -49,8 +49,19 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Windows ]; then E=dist/IronLungConverter/IronLungConverter.exe; else E="dist/Iron Lung PSP Converter.app/Contents/MacOS/IronLungConverter"; fi
           "$E" --check parts.txt; cat parts.txt; grep -q "all parts work" parts.txt
+          PYTHONIOENCODING=utf-8 python tests/check_places.py "$E"
       - uses: actions/upload-artifact@v7
         with: {name: "IronLungConverter-${{ matrix.plat }}", path: "IronLungConverter-${{ matrix.plat }}.zip", retention-days: 5}      # they count towards the storage of a private repository
-      - if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
-        with: {files: "IronLungConverter-${{ matrix.plat }}.zip"}
+  release:      # a release stays until someone deletes it; only the files of a build run go away by themselves
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {path: zips, merge-multiple: true}
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          ls -la zips; [ "$(ls zips/*.zip | wc -l)" = 3 ]
+          gh release create "$GITHUB_REF_NAME" zips/*.zip --verify-tag --title "Iron Lung PSP Converter ${GITHUB_REF_NAME#v}" --notes-file converter/RELEASE.md

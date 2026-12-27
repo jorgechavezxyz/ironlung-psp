@@ -23,10 +23,10 @@ def pcm(name, ch=2, rate=44100): return np.frombuffer(subprocess.run([*FF, "-i",
 def channels(name):
     with open(f"{A}/AudioClip/{name}.ogg", "rb") as f: return f.read(40)[39]      # as the file's own head says
 def rate(x):
-    """the lowest rate that loses nothing to be heard: what lies above it must be 55 dB softer than the sound, and 90 dB below full"""
+    """the lowest rate that loses nothing to be heard: what lies above it must be 45 dB softer than the sound"""
     n = 4096; s = np.zeros(n // 2 + 1); w = np.hanning(n); k = 0
     for i in range(0, max(1, len(x) - n), n // 2): f = np.fft.rfft(np.pad(x[i:i + n], (0, max(0, n - len(x[i:i + n])))) * w); s += abs(f) ** 2; k += 1
-    f = np.arange(n // 2 + 1) * 44100 / n; tot = s.sum(); p = (x ** 2).mean() / 32768 ** 2
+    f = np.arange(n // 2 + 1) * 44100 / n; tot = s.sum()
     for r in (11025, 22050):
         up = s[f > r * .42].sum() / max(tot, 1e-9)
         if 10 * np.log10(max(up, 1e-12)) < -45: return r

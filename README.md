@@ -4,7 +4,7 @@ An unofficial port of Iron Lung to the Sony PSP. It runs on a real PSP and holds
 **You need your own copy of the game (Windows).** Nothing of the game is in this project; the converter makes the PSP version out of your copy, on your computer.
 
 ## Make the PSP version from your copy
-1. Open **Iron Lung PSP Converter** (or from source: see below).
+1. Download the converter from the [releases](../../releases) (Windows, or Mac with Apple or Intel chip), unpack the zip completely and open it (or from source: see below).
 2. *Game folder*: the folder that has `Iron Lung.exe` in it.
 3. *Save to*: your PSP's memory card (PSP connected in USB mode, or the card in a reader), or any folder.
 4. *Convert*. It takes about a minute and needs about 330 MB of free space while it works, 30 MB on the card.
@@ -12,7 +12,7 @@ An unofficial port of Iron Lung to the Sony PSP. It runs on a real PSP and holds
 6. Eject the card. On the PSP: Game > Memory Stick > Iron Lung. The PSP needs custom firmware, as for all homebrew.
 
 Your game folder is only read. Converting again to the same card replaces the game and keeps saves and settings.
-The first start of the Mac app: right-click > Open, since it is not signed with an Apple account. On Windows: More info > Run anyway.
+The first start of the Mac app: right-click > Open, since it is not signed with an Apple account; if there is no such button: System Settings > Privacy & Security > Open Anyway. On Windows: More info > Run anyway.
 Please do not pass on the folder it makes: that is the game itself.
 
 **If it does not work:** the message says why. "Another version": the port was made for the version built with Unity 2021.1; the lines in the window's log say which step stopped.
@@ -27,6 +27,7 @@ Python 3.12 with tkinter, a C++ compiler (Mac: `xcode-select --install`), and ff
 
 `converter/build_mac.sh` makes the Mac app (needs `pyinstaller` too); `.github/workflows/converter.yml` makes the ones for Windows and Intel Macs.
 After changing the PSP program: `./build_psp.sh`, then `converter/update_payload.sh`.
+A new release: raise the version in `converter/converter.py` and `converter/converter.spec`, bring `converter/RELEASE.md` up to date, push, then push a tag such as `v1.1`. It is published only when all three versions were built and passed their self-test.
 
 # For work on the port
 Plan: [PLAN.md](PLAN.md). Findings and measurements: [RESULTS.md](RESULTS.md).
@@ -50,6 +51,7 @@ What is taken out of the game stays in `~/port-work/ironlung` and is never commi
 | `./run_ppsspp.sh` | Automatic test in the emulator, silent (`RENDER=vulkan`, `SMALL=1`, `PAD=tests/play.txt`, `REPLAY=dive`) |
 | `./tests/check_all.sh` | Every check side by side, about three minutes |
 | `python tests/check_converter.py "<game folder>" [program]` | The converter with good, damaged and wrong folders, small and locked cards, stopped half way; two minutes (`program`: the one inside the app) |
+| `python tests/check_places.py [program]` | Where the game goes on a card, and drives that are not there. Needs no game; GitHub runs it on Windows and both Macs |
 | `python tests/check_window.py "<game folder>"` | Presses the buttons of its window |
 
 ## Viewer keys

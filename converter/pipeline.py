@@ -56,7 +56,14 @@ def check():
     import importlib, native, numpy as np
     for m in ("extract", "ilstrings", "unity", "ilw", "mp3_squeeze", "PIL.Image", "PIL.ImageFilter", "UnityPy.helpers.TypeTreeGenerator", "texture2ddecoder", "concurrent.futures.process"): importlib.import_module(m)
     x = (np.sin(np.arange(4000) / 9) * 9000).astype("<i2"); a = native.adpcm(x); assert len(a[2]) == 2000 and a[3] > 20, "sound encoder"; from UnityPy.helpers.TypeTreeGenerator import TypeTreeGenerator; TypeTreeGenerator("2021.1.15f1"); import extract; extract.reader(); assert len(extract.setups()) == 2, "sound tables"
-    lack = [str(p) for p in (*(TOOLS / f"{s}.py" for s in STEPS), ROOT / "runtime" / "sound.h", PAYLOAD / "DATA.PSP", PAYLOAD / "PARAM.SFO") if not p.is_file()]; assert not lack, lack; return f"all parts work ({find_ffmpeg()})"
+    lack = [str(p) for p in (*(TOOLS / f"{s}.py" for s in STEPS), ROOT / "runtime" / "sound.h", PAYLOAD / "DATA.PSP", PAYLOAD / "PARAM.SFO") if not p.is_file()]; assert not lack, lack
+    import mp3_squeeze, tkinter; from concurrent.futures import ProcessPoolExecutor; tkinter.Tcl()
+    with ProcessPoolExecutor(2) as p: assert list(p.map(mp3_squeeze.crc16, [b"a", b"b"])) == [mp3_squeeze.crc16(b"a"), mp3_squeeze.crc16(b"b")], "helper processes"
+    ff = find_ffmpeg(); f = lambda b, *a: subprocess.run([ff, "-v", "error", *a, "-"], input=b, capture_output=True, check=True, **quiet()).stdout; r = np.random.default_rng(1); t = np.arange(44100 * 6) / 44100
+    s = (np.stack([np.sin(t * 2000) * 9000 * (t % 1.5 < .7), r.normal(0, 4000, len(t)) * (t % 2 < .5)], 1)).astype("<i2").tobytes()      # loud and silent parts in turn, as hard for the packing of the frames as music
+    with tempfile.TemporaryDirectory() as d:      # to a file, as in tools/pack_sound.py: only then does the encoder complete its first frame
+        n = os.path.join(d, "x.mp3"); subprocess.run([ff, "-v", "error", "-y", "-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "-", "-c:a", "libmp3lame", "-b:a", "192k", "-id3v2_version", "0", "-map_metadata", "-1", n], input=s, check=True, capture_output=True, **quiet()); b = Path(n).read_bytes(); c = mp3_squeeze.squeeze(b); a, z = (f(x, "-f", "mp3", "-i", "-", "-f", "s16le") for x in (b, c)); assert len(c) < len(b) and a == z and len(a) == len(s), f"mp3: {len(b)} {len(c)} bytes, {len(a)} {len(z)} {len(s)} of sound"
+    return f"all parts work ({ff})"
 
 # ---- the finished folder
 def pbp(icon, back):
@@ -66,17 +73,26 @@ def pbp(icon, back):
     return b"\0PBP" + struct.pack("<I8I", 0x10000, *at) + b"".join(parts)
 def place(out):
     """the folder the game goes to; out may be the card, or its PSP or PSP/GAME folder"""
-    out = Path(os.path.abspath(os.path.expanduser(str(out)))); n = [x.upper() for x in out.parts[-3:]]
+    out = Path(os.path.abspath(os.path.expanduser(str(out)))); n = []; p = out
+    while len(n) < 3 and not os.path.ismount(p) and p != p.parent: n.insert(0, p.name.upper()); p = p.parent      # only folders count: the card itself may be called PSP
+    if n[-1:] == ["PSP"] and (out / "PSP").is_dir(): n = []      # a copy of a card, in a folder called PSP
     if n[-3:] == ["PSP", "GAME", "IRONLUNG"]: return out
     if n[-2:] == ["PSP", "GAME"]: return out / "IRONLUNG"
     if n[-1:] == ["PSP"]: return out / "GAME" / "IRONLUNG"
     return out / "PSP" / "GAME" / "IRONLUNG"
 def size(p): return p.stat().st_size if p.is_file() else 0
+def there(p):
+    """the nearest folder above p that exists"""
+    q = p
+    while not q.exists():
+        if q == q.parent: raise ConvertError(f"{q} is not there. Is the memory card plugged in?")      # on Windows a drive has nothing above it
+        q = q.parent
+    return q
 def install(made, dest, log):
     """every file first beside the old one, checked, then in its place; the program last. Saves, settings and the log on the card stay as they are"""
-    old = sum(size(dest / n) for n in made); need = sum(map(len, made.values())) - old + max(map(len, made.values())) + (1 << 20); up = dest
-    while not up.exists(): up = up.parent
-    free = shutil.disk_usage(up).free
+    up = there(dest); more = need = 0
+    for n, b in made.items(): need = max(need, more + len(b)); more += len(b) - size(dest / n)      # the most that is needed at any time: the new file lies beside the old one for a moment
+    need += 1 << 20; free = shutil.disk_usage(up).free
     if free < need: raise ConvertError(f"There is not enough space in {up}: {need / 1e6:.0f} MB are needed, {free / 1e6:.0f} MB are free.")
     try:
         for n, b in made.items():
@@ -96,8 +112,8 @@ def run(game_dir, out_dir, log=print, progress=None, cancel=None, keep_work=None
     """-> the folder of the finished game. keep_work: a folder to work in that is kept"""
     say = progress or (lambda f, m: None); stop = cancel or (lambda: False); t0 = time.time(); say(0, "looking at the game"); game = find_game(game_dir)
     if not str(out_dir).strip(): raise ConvertError("Choose where to save the PSP version.")
-    dest = place(out_dir); inside = lambda a, b: os.path.commonpath([a, b]) == str(b) if a.drive == b.drive else False
-    if inside(Path(os.path.realpath(dest)), Path(os.path.realpath(game.parent))): raise ConvertError("Choose another place to save to: the game's own folder is not to be changed.")
+    dest = place(out_dir); up = there(dest).resolve()
+    if any(os.path.samefile(p, game.parent) for p in (up, *up.parents)): raise ConvertError("Choose another place to save to: the game's own folder is not to be changed.")
     ff = find_ffmpeg(); log(f"Game: {game.parent}"); log(f"PSP version goes to: {dest}"); tmp = Path(keep_work) if keep_work else Path(tempfile.gettempdir()); tmp.mkdir(parents=True, exist_ok=True); free = shutil.disk_usage(tmp).free
     if free < WORK: raise ConvertError(f"About {WORK >> 20} MB of free space are needed for temporary files; {free >> 20} MB are free on this computer.")
     work = Path(os.path.abspath(tmp)) if keep_work else Path(tempfile.mkdtemp(prefix="ironlung-psp-")); env = dict(os.environ, FFMPEG=ff, QUICK="1", PYTHONDONTWRITEBYTECODE="1"); on = []

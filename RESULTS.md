@@ -212,4 +212,17 @@ An empty file `soft` beside `EBOOT.PBP` keeps the chip out of it. `log.txt` says
 **Two faults in the library that reads the scripts** (TypeTreeGeneratorAPI 0.0.10), put right in `layouts()`: the empty bytes after `m_Enabled`, and lists of texts taken for one text. Every object is now read to its last byte or refused.
 **Left out on purpose:** FMOD, which UnityPy brings for sounds and which may not be passed on. The sounds are put together without it.
 **Checked:** 60 of 60 checks on the new data; the packaged Mac app without this Mac's tools: 21 of 21 (damaged and wrong folders, accents in names, full and locked cards, saves kept, stopping); its window 5 of 5; its result in PPSSPP: self-test, dive, terminal.
-**Not checked:** Windows and Intel Macs (the workflow has never run), copies of another version than the one here, the result on a real PSP.
+**Not checked:** a whole conversion on Windows or an Intel Mac (GitHub builds both and runs their self-test, without the game), copies of another version than the one here, the result on a real PSP.
+
+## Audit before release 1.0 (2026-12-27)
+The converter, its tools, the PSP program and the shared code were read again from start to end. Found and fixed:
+
+- **The cheat of changing colours lit the room with garbage.** The light of the room is worked out in parts over about four pictures; the cheat set the lamp to -1 in each of them, so all parts but the first read from memory in front of the colour table (9,014 of 25,380 values). Now the whole room is worked out at once. `tests/rave.txt`, `tests/one_light.py`.
+- **A memory card that is itself called "PSP"** was taken for the folder PSP on it: the game landed in `GAME/IRONLUNG`, where the PSP does not look. Only real folders count now. `tests/check_places.py`.
+- **A drive that is not there** (card unplugged, Windows): the converter searched for ever for the folder above it. Now it says so, before the conversion begins.
+- **The guard against saving into the game's own folder** could be passed by writing the path in other letters (small instead of capital).
+- **The space needed on the card** was worked out too low when a small file is written before a large one is replaced.
+- Leaving the settings without keeping them could take back an achievement that had just been read from a slow card.
+- A release appears only when all three versions were built; before, each would have made it by itself.
+
+The self-test of the finished app (`--check`) now also covers helper processes, the window's toolkit, and mp3 files of the ffmpeg that comes with it, squeezed and played again.
